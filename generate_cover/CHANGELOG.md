@@ -1,5 +1,40 @@
 # Generate Cover Change Log
 
+## [2.5.4] - 2026-11-10
+### Fixed
+- Round an argument for draw that was coming back as a float instead of an int expected for QRect().
+
+## [2.5.3] - 2026-11-09
+### Fixed
+- Missing QFontMetrics reference from refactoring.
+
+## [2.5.2] - 2026-11-08
+### Fixed
+- Reset all image margins to zero when migrating configuration to prevent incorrect padding on background images.
+  Anyone who was using image padding but not as a background image will need to reapply their value manually.
+
+## [2.5.1] - 2026-11-07
+### Added
+- Font weight dropdown to allow more options than just normal and bold
+- Scrollbar to allow dialog to be made smaller vertically for users with small screens
+
+## [2.5.0] - 2026-11-05
+### Added
+- Major redesign of the UI with many new options added.
+- Selecting a field in the Field Order list of the Contents tab now shows contextual options below it.
+- Configure top, bottom, left, and right padding for text fields, images, and backdrops.
+- Text elements can be rotated to be placed on the left or right edge.
+- Up to 3 custom text fields, offering granular control of additional fields/positions to display.
+- Allow a backdrop to be added to each text element, for readability with background images or impact.
+- Stretch image as cover background now respects the image padding options specified as a margin.
+- Many other tweaks and adjustments, removal of the Fonts tab etc.
+- Japanese translation
+- Slovak translation
+- Serbian (Latin) translation
+- Swedish translation
+### Fixed
+- Font dropdown now shows only valid font families on your system.
+
 ## [2.4.1] - 2026-07-08
 ### Added
 - Czech translation

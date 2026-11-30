@@ -67,12 +67,35 @@ KEY_APPLY_VIRTLIB = 'applyVirtLib'
 KEY_VIRTLIB = 'virtLibToApply'
 KEY_APPLY_RESTRICTION = 'applyRestriction'
 KEY_RESTRICTION = 'restrictionToApply'
+KEY_APPLY_ON_TAB_CHANGE = 'applyOnTabChange'
 KEY_APPLY_SEARCH = 'applySearch'
 KEY_SEARCH = 'searchToApply'
 KEY_APPLY_PIN_COLUMNS = 'applyPinColumns'
 KEY_PIN_COLUMNS = 'pin_columns'
 KEY_PIN_SPLITTER_STATE = 'pin_splitter_state' # splitter position
 KEY_JUMP_TO_TOP = 'jump_to_top'
+KEY_SEARCH_BAR_VISIBILITY = 'searchBarVisibility'
+KEY_TAG_BROWSER_VISIBILITY = 'tagBrowserVisibility'
+KEY_COVER_BROWSER_VISIBILITY = 'coverBrowserVisibility'
+KEY_QUICK_VIEW_VISIBILITY = 'quickViewVisibility'
+KEY_BOOK_DETAILS_VISIBILITY = 'bookDetailsVisibility'
+KEY_BOOK_VIEW_MODE = 'bookViewMode'
+KEY_LAYOUT_ITEMS = 'layoutItems'
+
+GUI_STATE_UNCHANGED = 'unchanged'
+GUI_STATE_SHOW = 'show'
+GUI_STATE_HIDE = 'hide'
+BOOK_VIEW_BOOKSHELF = 'bookshelf'
+BOOK_VIEW_COVER_GRID = 'cover_grid'
+BOOK_VIEW_NEITHER = 'neither'
+GUI_LAYOUT_KEYS = (
+    KEY_SEARCH_BAR_VISIBILITY,
+    KEY_TAG_BROWSER_VISIBILITY,
+    KEY_COVER_BROWSER_VISIBILITY,
+    KEY_QUICK_VIEW_VISIBILITY,
+    KEY_BOOK_DETAILS_VISIBILITY,
+    KEY_BOOK_VIEW_MODE,
+)
 
 LAST_VIEW_ITEM = '*Last View Used'
 
@@ -94,12 +117,42 @@ def get_empty_view():
              KEY_APPLY_RESTRICTION: False,
              KEY_RESTRICTION: '',
              KEY_APPLY_SEARCH: False,
+             KEY_APPLY_ON_TAB_CHANGE: False,
              KEY_SEARCH: '',
              KEY_APPLY_PIN_COLUMNS: False,
              KEY_PIN_COLUMNS: [],
              KEY_PIN_SPLITTER_STATE: None,
              KEY_JUMP_TO_TOP: False,
+             KEY_SEARCH_BAR_VISIBILITY: GUI_STATE_UNCHANGED,
+             KEY_TAG_BROWSER_VISIBILITY: GUI_STATE_UNCHANGED,
+             KEY_COVER_BROWSER_VISIBILITY: GUI_STATE_UNCHANGED,
+             KEY_QUICK_VIEW_VISIBILITY: GUI_STATE_UNCHANGED,
+             KEY_BOOK_DETAILS_VISIBILITY: GUI_STATE_UNCHANGED,
+             KEY_BOOK_VIEW_MODE: GUI_STATE_UNCHANGED,
+             KEY_LAYOUT_ITEMS: {},
              }
+
+def get_layout_item_setting(view_info, item_name):
+    layout_items = view_info.get(KEY_LAYOUT_ITEMS, {})
+    if item_name in layout_items:
+        return layout_items[item_name]
+
+    legacy_keys = {
+        'search': KEY_SEARCH_BAR_VISIBILITY,
+        'tag_browser': KEY_TAG_BROWSER_VISIBILITY,
+        'cover_browser': KEY_COVER_BROWSER_VISIBILITY,
+        'quick_view': KEY_QUICK_VIEW_VISIBILITY,
+        'book_details': KEY_BOOK_DETAILS_VISIBILITY,
+    }
+    if item_name in legacy_keys:
+        return view_info.get(legacy_keys[item_name], GUI_STATE_UNCHANGED)
+    if item_name == 'cover_grid':
+        mode = view_info.get(KEY_BOOK_VIEW_MODE, GUI_STATE_UNCHANGED)
+        if mode == BOOK_VIEW_COVER_GRID:
+            return GUI_STATE_SHOW
+        if mode in (BOOK_VIEW_BOOKSHELF, BOOK_VIEW_NEITHER):
+            return GUI_STATE_HIDE
+    return GUI_STATE_UNCHANGED
 
 # This is where preferences for this plugin used to be stored prior to 1.3
 plugin_prefs = JSONConfig('plugins/View Manager')
@@ -568,6 +621,10 @@ class ConfigWidget(QWidget):
         search_group_box_layout = QVBoxLayout()
         search_group_box.setLayout(search_group_box_layout)
 
+        self.jump_to_top_checkbox = QCheckBox(_('Jump to the top when applying this View'), self)
+        self.jump_to_top_checkbox.setCheckState(Qt.Unchecked)
+        search_group_box_layout.addWidget(self.jump_to_top_checkbox)
+
         other_layout = QGridLayout()
         search_group_box_layout.addLayout(other_layout)
 
@@ -588,6 +645,9 @@ class ConfigWidget(QWidget):
         self.virtlib_combo.setEnabled(self.apply_virtlib_checkbox.isChecked())
         self.apply_virtlib_checkbox.stateChanged.connect(lambda x : self.virtlib_combo.setEnabled(self.apply_virtlib_checkbox.isChecked()))
 
+        self.apply_on_tab_change_checkbox = QCheckBox(_('Apply this view when changing to a matching VL tab'), self)
+        self.apply_on_tab_change_checkbox.setToolTip(_('Apply the selected settings when switching to a tab for this virtual library (or all books tab if no VL is set).'))
+
         self.apply_restriction_checkbox = QCheckBox(_('Apply VL additional search restriction'), self)
         self.apply_restriction_checkbox.setToolTip(_('Apply the selected saved search as a Virtual library additional restriction when the View is activated.'))
         self.search_restriction_combo = SearchComboBox(self,entries=self.db.saved_search_names(),empty='('+_('Clear VL restriction search')+')')
@@ -600,19 +660,52 @@ class ConfigWidget(QWidget):
         other_layout.addWidget(self.saved_search_combo, 0, 1, 1, 1)
         other_layout.addWidget(self.apply_virtlib_checkbox, 1, 0, 1, 1)
         other_layout.addWidget(self.virtlib_combo, 1, 1, 1, 1)
-        other_layout.addWidget(self.apply_restriction_checkbox, 2, 0, 1, 1)
-        other_layout.addWidget(self.search_restriction_combo, 2, 1, 1, 1)
+        other_layout.addWidget(self.apply_on_tab_change_checkbox, 2, 0, 1, 2)
+        other_layout.addWidget(self.apply_restriction_checkbox, 3, 0, 1, 1)
+        other_layout.addWidget(self.search_restriction_combo, 3, 1, 1, 1)
         # other_layout.setRowStretch(4, 1)
+
+        gui_layout_group_box = QGroupBox(_('Main GUI Layout'), self)
+        layout.addWidget(gui_layout_group_box)
+        gui_layout_grid = QGridLayout()
+        gui_layout_group_box.setLayout(gui_layout_grid)
+
+        def make_visibility_combo():
+            combo = QComboBox(self)
+            combo.addItem(_('Unchanged'), GUI_STATE_UNCHANGED)
+            combo.addItem(_('Show'), GUI_STATE_SHOW)
+            combo.addItem(_('Hide'), GUI_STATE_HIDE)
+            return combo
+
+        self.gui_layout_combos = {}
+        gui_layout_fields = []
+        for button in self.gui.layout_buttons:
+            if not hasattr(button, 'name'):
+                # For plugins like Book List Plus which insert themselves into the calibre layout buttons, I
+                # want to ignore them
+                continue
+            combo = make_visibility_combo()
+            self.gui_layout_combos[button.name] = combo
+            label_widget = QWidget(self)
+            label_layout = QHBoxLayout(label_widget)
+            label_layout.setContentsMargins(0, 0, 0, 0)
+            label_layout.setSpacing(4)
+            icon_label = QLabel(label_widget)
+            icon_label.setPixmap(button.icon().pixmap(16, 16))
+            label_layout.addWidget(icon_label)
+            label_layout.addWidget(QLabel(button.label + ':', label_widget))
+            gui_layout_fields.append((label_widget, combo))
+        for field_index, (label_widget, combo) in enumerate(gui_layout_fields):
+            row = field_index // 3
+            column = (field_index % 3) * 2
+            gui_layout_grid.addWidget(label_widget, row, column, Qt.AlignLeft | Qt.AlignVCenter)
+            gui_layout_grid.addWidget(combo, row, column + 1)
 
         #layout.addSpacing(10)
         other_group_box = QGroupBox(_('General Options'), self)
         layout.addWidget(other_group_box)
         other_group_box_layout = QGridLayout()
         other_group_box.setLayout(other_group_box_layout)
-
-        self.jump_to_top_checkbox = QCheckBox(_('Jump to the top when applying this View'), self)
-        jump_to_top = self.library.get(KEY_JUMP_TO_TOP, False)
-        self.jump_to_top_checkbox.setCheckState(Qt.Checked if jump_to_top else Qt.Unchecked)
 
         restart_label = QLabel(_('When restarting Calibre or switching to this library')+'...')
         self.auto_apply_checkbox = QCheckBox(_('Automatically apply view:'), self)
@@ -621,14 +714,13 @@ class ConfigWidget(QWidget):
         self.auto_view_combo = ViewComboBox(self, self.views, special=LAST_VIEW_ITEM)
         self.auto_view_combo.select_view(self.library.get(KEY_VIEW_TO_APPLY, LAST_VIEW_ITEM))
         self.auto_view_combo.setMinimumSize(150, 20)
-        info_apply_label = QLabel(_('Enabling this option may override any startup search restriction or '
+        info_apply_label = QLabel(_('Enabling may override any startup search restriction or '
                                   'title sort set in Preferences -> Behaviour/Tweaks.'))
         info_apply_label.setWordWrap(True)
-        other_group_box_layout.addWidget(self.jump_to_top_checkbox, 0, 0, 1, 2)
-        other_group_box_layout.addWidget(restart_label, 1, 0, 1, 2)
-        other_group_box_layout.addWidget(self.auto_apply_checkbox, 2, 0, 1, 1)
-        other_group_box_layout.addWidget(self.auto_view_combo, 2, 1, 1, 1)
-        other_group_box_layout.addWidget(info_apply_label, 3, 0, 1, 2)
+        other_group_box_layout.addWidget(restart_label, 0, 0, 1, 2)
+        other_group_box_layout.addWidget(self.auto_apply_checkbox, 1, 0, 1, 1)
+        other_group_box_layout.addWidget(self.auto_view_combo, 1, 1, 1, 1)
+        other_group_box_layout.addWidget(info_apply_label, 2, 0, 1, 2)
         #other_group_box.setMaximumHeight(other_group_box.sizeHint().height())
 
         keyboard_layout = QHBoxLayout()
@@ -693,7 +785,11 @@ class ConfigWidget(QWidget):
             view_info[KEY_VIRTLIB] = unicode(self.virtlib_combo.currentText()).strip()
         else:
             view_info[KEY_VIRTLIB] = ''
+        view_info[KEY_APPLY_ON_TAB_CHANGE] = self.apply_on_tab_change_checkbox.checkState() == Qt.Checked
         view_info[KEY_JUMP_TO_TOP] = self.jump_to_top_checkbox.checkState() == Qt.Checked
+        view_info[KEY_LAYOUT_ITEMS] = {
+            name: combo.currentData() for name, combo in self.gui_layout_combos.items()
+        }
 
         self.views[self.view_name] = view_info
 
@@ -720,6 +816,7 @@ class ConfigWidget(QWidget):
         apply_virtlib = False
         virtlib_to_apply = ''
         jump_to_top = False
+        view_info = {}
         if self.view_name != None:
             view_info = self.views[self.view_name]
             columns = copy.deepcopy(view_info[KEY_COLUMNS])
@@ -745,9 +842,14 @@ class ConfigWidget(QWidget):
         self.apply_search_checkbox.setCheckState(Qt.Checked if apply_search else Qt.Unchecked)
         self.saved_search_combo.select_value(search_to_apply)
         self.apply_virtlib_checkbox.setCheckState(Qt.Checked if apply_virtlib else Qt.Unchecked)
+        self.apply_on_tab_change_checkbox.setCheckState(Qt.Checked if view_info.get(KEY_APPLY_ON_TAB_CHANGE, False) else Qt.Unchecked)
         self.virtlib_combo.select_value(virtlib_to_apply)
         self.jump_to_top_checkbox.setCheckState(Qt.Checked if jump_to_top else Qt.Unchecked)
-
+        for name, combo in self.gui_layout_combos.items():
+            setting = get_layout_item_setting(view_info, name)
+            index = combo.findData(setting)
+            combo.setCurrentIndex(max(index, 0))
+        
     def add_view(self):
         # Display a prompt allowing user to specify a new view
         new_view_name, ok = QInputDialog.getText(self, 'Add new view',

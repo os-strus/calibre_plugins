@@ -1,5 +1,13 @@
 # Reading List Change Log
 
+## [1.15.11] - 2026-11-30
+### Changed
+- Modify clear temporary marker behaviour so it only applies when clear button is pressed, not when changing searches
+
+## [1.15.10] - 2026-11-28
+### Changed
+- When clearing search after viewing a reading list, remove the marker pins for the list books
+
 ## [1.15.9] - 2026-09-25
 ### Added
 - Slovak translation

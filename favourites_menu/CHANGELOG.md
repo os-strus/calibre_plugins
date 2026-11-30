@@ -1,5 +1,25 @@
 # Favourites Menu Change Log
 
+## [1.4.2] - 2026-11-26
+### Fixed
+- Remove menu items now working again.
+
+## [1.4.1] - 2026-10-26
+### Fixed
+- Menu groups are now editable inline by pressing F2
+- Increased the indent size of submenu items in the configuration dialog to show more clearly.
+
+## [1.4.0] - 2026-10-26
+### Added
+- Menu items can now be added to submenu groups
+- Display configured keyboard shortcuts in the menus
+- Adding menu items will now insert at selected position on right list, not just add to the bottom.
+- Czech translation
+- Japanese translation
+- Korean translation
+- Slovak translation
+- Serbian (Latin) translation
+
 ## [1.3.2] - 2026-02-09
 ### Added
 - Arabic translation

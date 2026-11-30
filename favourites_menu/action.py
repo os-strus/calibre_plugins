@@ -22,12 +22,21 @@ import calibre_plugins.favourites_menu.config as cfg
 from calibre_plugins.favourites_menu.common_icons import set_plugin_icon_resources, get_icon
 from calibre_plugins.favourites_menu.common_menus import unregister_menu_actions, create_menu_action_unique
 
-PLUGIN_ICONS = ['images/favourites_menu.png']
+PLUGIN_ICONS = ['images/favourites_menu.png','images/add_group.png']
+
+def format_action_text(text, shortcut_text):
+    if shortcut_text and '\t' not in text:
+        return '{}\t{}'.format(text, shortcut_text)
+    return text
+
 
 class ActionWrapper(QAction):
 
-    def __init__(self, orig_action, parent=None):
-        QAction.__init__(self, orig_action.icon(), orig_action.text(), parent)
+    def __init__(self, orig_action, parent=None, shortcut_resolver=None):
+        text = orig_action.text()
+        if shortcut_resolver is not None:
+            text = format_action_text(text, shortcut_resolver(orig_action))
+        QAction.__init__(self, orig_action.icon(), text, parent)
         if orig_action.isCheckable():
             self.setCheckable(True)
             self.setChecked(orig_action.isChecked())
@@ -40,15 +49,15 @@ class ActionWrapper(QAction):
         # If this plugin has a menu need to iterate through making clone wrappers of it.
         if orig_action.menu():
             clone_m = QMenu(orig_action.text(), parent)
-            self._clone_menu(orig_action.menu(), clone_m)
+            self._clone_menu(orig_action.menu(), clone_m, shortcut_resolver)
             self.setMenu(clone_m)
 
-    def _clone_menu(self, orig_m, clone_m):
+    def _clone_menu(self, orig_m, clone_m, shortcut_resolver=None):
         for ac in QMenu.actions(orig_m):
             if ac.isSeparator():
                 clone_m.addSeparator()
                 continue
-            clone_m.addAction(ActionWrapper(ac, clone_m))
+            clone_m.addAction(ActionWrapper(ac, clone_m, shortcut_resolver))
 
     def fire_orig(self):
         orig = self.orig()
@@ -97,65 +106,90 @@ class FavouritesMenuAction(InterfaceAction):
         in_device_mode = self.gui.location_manager.has_device
         discovered_plugins = {}
 
-        for fav_menu in fav_menus:
-            if fav_menu is None:
+        for entry in fav_menus:
+            if entry is None:
                 m.addSeparator()
-                continue
-            ac = None
-            paths = list(fav_menu['path'])
-            plugin_name = paths[0]
-            is_device_only_plugin = False
-            if plugin_name == 'Location Manager':
-                # Special case handling since not iaction instances
-                is_device_only_plugin = True
-                paths = paths[1:]
-                for loc_action in self.gui.location_manager.all_actions[1:]:
-                    if unicode(loc_action.text()) == paths[0]:
-                        if len(paths) > 1:
-                            # This is an action on the menu for this plugin or its submenus
-                            ac = self._find_action_for_menu(loc_action.menu(), paths[1:], plugin_name)
-                        else:
-                            # This is a top-level plugin being added to the menu
-                            ac = loc_action
-                        break
-            else:
-                iaction = self.gui.iactions.get(plugin_name, None)
-                if iaction is not None:
-                    if iaction not in discovered_plugins:
-                        discovered_plugins[iaction] = True
-                        if hasattr(iaction, 'menu'):
-                            iaction.menu.aboutToShow.emit()
-                    is_device_only_plugin = 'toolbar' in iaction.dont_add_to and 'toolbar-device' not in iaction.dont_add_to
-                    if len(paths) > 1:
-                        # This is an action on the menu for this plugin or its submenus
-                        ac = self._find_action_for_menu(iaction.qaction.menu(), paths[1:], plugin_name)
+            elif 'group' in entry:
+                group_menu = QMenu(entry['group'], m)
+                m.addMenu(group_menu)
+                for fav_menu in entry.get('items', []):
+                    if fav_menu is None:
+                        group_menu.addSeparator()
                     else:
-                        # This is a top-level plugin being added to the menu
-                        ac = iaction.qaction
-
-            if ac is None:
-                # We have a menu action that is not available. Perhaps the user
-                # has switched libraries, uninstalled a plugin or for some other
-                # reason that underlying item is not available any more. We still add
-                # a placeholder menu item, but will have no icon and be disabled.
-                mac = QAction(fav_menu['display'], m)
-                mac.setEnabled(False)
-                #print('Favourite Menu: action not found:', fav_menu)
+                        self._add_favourite_action(fav_menu, group_menu, in_device_mode,
+                                                   discovered_plugins)
             else:
-                # We have found the underlying action for this menu item.
-                # Clone the original QAction in order to alias the text for it
-                mac = ActionWrapper(ac, m)
-                mac.setText(fav_menu['display'])
-
-            if is_device_only_plugin and not in_device_mode:
-                mac.setEnabled(False)
-            m.addAction(mac)
+                self._add_favourite_action(entry, m, in_device_mode, discovered_plugins)
 
         m.addSeparator()
         create_menu_action_unique(self, m, _('&Customize plugin') + '...', 'config.png',
                                   shortcut=False, triggered=self.show_configuration)
         create_menu_action_unique(self, m, _('&Help'), 'help.png',
                                   shortcut=False, triggered=cfg.show_help)
+
+    def _add_favourite_action(self, fav_menu, menu, in_device_mode, discovered_plugins):
+        ac = None
+        shortcut_actions = ()
+        paths = list(fav_menu['path'])
+        plugin_name = paths[0]
+        is_device_only_plugin = False
+        if plugin_name == 'Location Manager':
+            is_device_only_plugin = True
+            paths = paths[1:]
+            for loc_action in self.gui.location_manager.all_actions[1:]:
+                if unicode(loc_action.text()) == paths[0]:
+                    if len(paths) > 1:
+                        ac = self._find_action_for_menu(loc_action.menu(), paths[1:], plugin_name)
+                    else:
+                        ac = loc_action
+                    break
+        else:
+            iaction = self.gui.iactions.get(plugin_name, None)
+            if iaction is not None:
+                if iaction not in discovered_plugins:
+                    discovered_plugins[iaction] = True
+                    if hasattr(iaction, 'menu'):
+                        iaction.menu.aboutToShow.emit()
+                is_device_only_plugin = 'toolbar' in iaction.dont_add_to and 'toolbar-device' not in iaction.dont_add_to
+                if len(paths) > 1:
+                    ac = self._find_action_for_menu(iaction.qaction.menu(), paths[1:], plugin_name)
+                else:
+                    ac = iaction.qaction
+                    shortcut_actions = (getattr(iaction, 'menuless_qaction', None),
+                                        getattr(iaction, 'shortcut_action_for_context_menu', None))
+
+        if ac is None:
+            mac = QAction(fav_menu['display'], menu)
+            mac.setEnabled(False)
+        else:
+            mac = ActionWrapper(ac, menu, self._get_shortcut_label)
+            mac.setText(format_action_text(fav_menu['display'],
+                                           self._get_shortcut_label(ac, shortcut_actions)))
+
+        if is_device_only_plugin and not in_device_mode:
+            mac.setEnabled(False)
+        menu.addAction(mac)
+
+    def _get_shortcut_label(self, action, fallback_actions=()):
+        keyboard = self.gui.keyboard
+        actions = (action,) + tuple(candidate for candidate in fallback_actions
+                                    if candidate is not None)
+        for candidate in actions:
+            sequences = candidate.shortcuts()
+            if not sequences:
+                for unique_name, shortcut in keyboard.shortcuts.items():
+                    if shortcut.get('action') is candidate:
+                        sequences = keyboard.keys_map.get(unique_name, ())
+                        if sequences:
+                            break
+            labels = []
+            for sequence in sequences:
+                label = unicode(sequence.toString()).strip()
+                if label and label not in labels:
+                    labels.append(label)
+            if labels:
+                return ', '.join(labels)
+        return ''
 
     def show_configuration(self):
         self.interface_action_base_plugin.do_user_config(self.gui)
